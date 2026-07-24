@@ -1,0 +1,117 @@
+version: "3.9"
+
+services:
+  # ---- Postgres 15 ----
+  postgres:
+    image: postgres:15-alpine
+    container_name: cs_demo_pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo123
+      POSTGRES_DB: cs_demo
+      LANG: C.UTF-8
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"          # 宿主机 5433 → 容器 5432,避免与本地 PG 冲突
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d cs_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---- Redis 7 ----
+  redis:
+    image: redis:7-alpine
+    container_name: cs_demo_redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6380:6379"          # 宿主机 6380 → 容器 6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---- Dify (官方最小化:API + Web) ----
+  # 注意:Dify 自己也依赖 pg/redis,demo 的 5433/6380 不会冲突,
+  # 因为 Dify 容器内部用 service name 'postgres'/'redis',而我们的同名服务是给它用的。
+  # 这里采用官方推荐:让 Dify 复用我们的 pg/redis,避免再多起两个。
+  dify-api:
+    image: langgenio/dify-api:1.4.3
+    container_name: cs_demo_dify_api
+    restart: unless-stopped
+    environment:
+      # Dify 必须的 DB 配置 —— 指向我们的 postgres
+      DB_USERNAME: demo
+      DB_PASSWORD: demo123
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: dify       # 单独 schema 库,与 cs_demo 隔离
+      # Dify 必须的 Redis 配置 —— 指向我们的 redis,但用不同 DB
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 1             # demo 用 0,Dify 用 1
+      # 其它默认
+      SECRET_KEY: demo-secret-key-change-in-prod
+      CONSOLE_API_URL: http://dify-api:5001
+      CONSOLE_WEB_URL: http://dify-web:3000
+      SERVICE_API_URL: http://dify-api:5001
+      APP_API_URL: http://dify-api:5001
+      APP_WEB_URL: http://dify-web:3000
+      DEPLOY_ENV: DEVELOPMENT
+      MIGRATION_ENABLED: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "5001:5001"
+
+  dify-web:
+    image: langgenio/dify-web:1.4.3
+    container_name: cs_demo_dify_web
+    restart: unless-stopped
+    environment:
+      CONSOLE_API_URL: http://dify-api:5001
+      NEXT_PUBLIC_API_URL: http://localhost:5001
+    depends_on:
+      - dify-api
+    ports:
+      - "3000:3000"
+
+  # ---- Backend (FastAPI) ----
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cs_demo_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # 容器内访问 pg/redis 用 service name
+      POSTGRES_HOST: postgres
+      REDIS_HOST: redis
+      DIFY_API_URL: http://dify-api:5001/v1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app             # 挂载代码,改完即生效
+      - ./web:/app/web             # 静态文件
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+volumes:
+  pg_data:
+  redis_data:

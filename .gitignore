@@ -1,0 +1,57 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.envrc
+
+# ===== 本地配置 / 凭证 =====
+# ⚠️ 包含真实数据库密码、AI key、Redis 凭证等
+.env
+.env.local
+.env.*.local
+
+# ===== 数据 =====
+*.sqlite
+*.sqlite3
+*.db
+# demo 自动生成的 data 目录
+/data/
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# ===== IDE =====
+.vscode/
+.idea/
+*.iml
+
+# ===== 测试 / 调试 =====
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+*.egg
+
+# ===== 临时文件 =====
+*.log
+logs/
+*.tmp
+*.bak
+# hermes 临时验证脚本(按 system 规范用 hermes-verify-* 前缀)
+hermes-verify-*
+
+# ===== 项目特有 =====
+# chat.html demo 启动后会在浏览器拉 demo 数据时生成大量 conversation_id / feedback_id,这些都在 PG,不会落盘
+# 但保留以下本地直跑时可能生成的中间文件:
+*.pid
+*.log
